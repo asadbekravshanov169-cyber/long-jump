@@ -1,0 +1,6 @@
+{
+  "name": "TEZLIK VA PARVOZ: Imkon qadar uzoqqa sakra",
+  "description": "Matematika daftari va ruchkada chizilgan uslubdagi HTML5 Canvas parvoz va sakrash o'yini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
