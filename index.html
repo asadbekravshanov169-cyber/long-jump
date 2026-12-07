@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="uz">
   <head>
     <meta charset="UTF-8" />
@@ -26,7 +26,7 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background-color: #fdfcf7;
+        background-color: #8c8c8c;
         font-family: 'Comic Sans MS', 'Trebuchet MS', 'Segoe Print', cursive, sans-serif;
       }
       #gameCanvas {
@@ -52,12 +52,12 @@
 
         let viewW = window.innerWidth;
         let viewH = window.innerHeight;
-        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let dpr = Math.min(window.devicePixelRatio || 1, 3);
 
         function resizeCanvas() {
           viewW = window.innerWidth;
           viewH = window.innerHeight;
-          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
           canvas.width = Math.floor(viewW * dpr);
           canvas.height = Math.floor(viewH * dpr);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -177,6 +177,8 @@
             eDesc: 'Haqiqatan ham o‘yindan chiqmoqchimisiz?',
             eConfirm: 'HA, CHIQISH',
             eReturn: 'BEKOR QILISH',
+            eClosedTitle: 'O‘YIN YOPILDI',
+            eClosedHint: 'Chiqish uchun telefonning «Orqaga» tugmasini bosing',
             pTitle: 'O‘YIN TO‘XTATILDI',
             pResume: 'DAVOM ETTIRISH',
             pRestart: 'QAYTA BOSHLASH',
@@ -304,6 +306,8 @@
             eDesc: 'Вы действительно хотите выйти из игры?',
             eConfirm: 'ДА, ВЫЙТИ',
             eReturn: 'ОТМЕНА',
+            eClosedTitle: 'ИГРА ЗАКРЫТА',
+            eClosedHint: 'Нажмите системную кнопку «Назад», чтобы свернуть',
             pTitle: 'ПАУЗА',
             pResume: 'ПРОДОЛЖИТЬ',
             pRestart: 'ЗАНОВО',
@@ -431,6 +435,8 @@
             eDesc: 'Are you sure you want to exit the game?',
             eConfirm: 'YES, EXIT',
             eReturn: 'CANCEL',
+            eClosedTitle: 'APP CLOSED',
+            eClosedHint: 'Press your device Back / Home button to close',
             pTitle: 'PAUSED',
             pResume: 'RESUME',
             pRestart: 'RESTART',
@@ -1550,7 +1556,7 @@
         function loadSave() {
           const def = {
             coins: 0,
-            testCoinsGranted: true,
+            prodCoinsZeroed: true,
             bestDistance: 0,
             totalRuns: 0,
             sound: true,
@@ -1574,10 +1580,10 @@
             const ownedN = Array.isArray(parsed.ownedNitros) ? parsed.ownedNitros.filter(function (id) { return id !== 'nitro_spring_shoes'; }) : ['nitro_none'];
             if (ownedN.indexOf('nitro_none') === -1) ownedN.unshift('nitro_none');
             const eqNitroSaved = parsed.equippedNitro === 'nitro_spring_shoes' ? 'nitro_none' : parsed.equippedNitro || 'nitro_none';
-            const coinsVal = parsed.testCoinsGranted ? (Number(parsed.coins) || 0) : 0;
+            const coinsVal = parsed.prodCoinsZeroed ? Math.max(0, Number(parsed.coins) || 0) : 0;
             return {
               coins: coinsVal,
-              testCoinsGranted: true,
+              prodCoinsZeroed: true,
               bestDistance: Number(parsed.bestDistance) || 0,
               totalRuns: Number(parsed.totalRuns) || 0,
               sound: parsed.sound !== false,
@@ -1653,6 +1659,7 @@
         }
 
         const GAME_STATES = {
+          BRAND_INTRO: 'BRAND_INTRO',
           LOADING: 'LOADING',
           MENU: 'MENU',
           RUNNING: 'RUNNING',
@@ -1663,10 +1670,11 @@
           SETTINGS: 'SETTINGS',
           CONTROLS: 'CONTROLS',
           ABOUT: 'ABOUT',
-          EXIT: 'EXIT'
+          EXIT: 'EXIT',
+          EXITED: 'EXITED'
         };
 
-        let gameState = GAME_STATES.LOADING;
+        let gameState = GAME_STATES.BRAND_INTRO;
         let stateBeforePause = GAME_STATES.FLYING;
 
         // 3-tab Shop: 'wings' (left) | 'nitro' (middle!) | 'upgrades' (right)
@@ -1679,6 +1687,16 @@
           timer: 0,
           duration: 3.9,
           bounces: 0
+        };
+
+        const brandIntro = {
+          t: 0,
+          duration: 3.05,
+          fadeOutDur: 0.42,
+          crossfadeAlpha: 0,
+          warmupFrames: 0,
+          mistA: null,
+          mistB: null
         };
 
         const player = {
@@ -1817,6 +1835,9 @@
 
         function initIntroSequence() {
           gameState = GAME_STATES.LOADING;
+          if (document.body) {
+            document.body.style.backgroundColor = '#fdfcf7';
+          }
           intro.timer = 0;
           intro.bounces = 0;
           player.x = -6;
@@ -2526,6 +2547,28 @@
           player.propSpin += dt * 18;
           player.squash += (1 - player.squash) * Math.min(1, dt * 10);
           if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 1.6);
+
+          if (gameState === GAME_STATES.EXITED) {
+            return;
+          }
+
+          if (gameState === GAME_STATES.BRAND_INTRO) {
+            // Skip initial 2 layout-paint frames so startup never stutters or skips t=0
+            if (brandIntro.warmupFrames < 2) {
+              brandIntro.warmupFrames++;
+              return;
+            }
+            brandIntro.t += Math.min(dt, 0.033);
+            if (brandIntro.t >= brandIntro.duration) {
+              brandIntro.crossfadeAlpha = 1;
+              initIntroSequence();
+            }
+            return;
+          }
+
+          if (brandIntro.crossfadeAlpha > 0) {
+            brandIntro.crossfadeAlpha = Math.max(0, brandIntro.crossfadeAlpha - dt / brandIntro.fadeOutDur);
+          }
 
           // INTRO LOADING CUTSCENE
           if (gameState === GAME_STATES.LOADING) {
@@ -4938,7 +4981,7 @@
         }
 
         function drawTopHUD() {
-          if (gameState === GAME_STATES.LOADING) return;
+          if (gameState === GAME_STATES.BRAND_INTRO || gameState === GAME_STATES.LOADING || gameState === GAME_STATES.EXITED) return;
           const isShort = viewH < 480;
           const pad = viewW < 640 ? 10 : 18;
           const leftStart = viewW < 600 ? 46 : 72;
@@ -5971,6 +6014,113 @@
           );
         }
 
+        function attemptNativeAppExit() {
+          // Try all standard Android / iOS WebView APK bridges (Capacitor, Cordova, custom WebView, RN, Flutter, Median)
+          try { if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.exitApp) window.Capacitor.Plugins.App.exitApp(); } catch (e) {}
+          try { if (window.Capacitor && window.Capacitor.App && window.Capacitor.App.exitApp) window.Capacitor.App.exitApp(); } catch (e) {}
+          try { if (navigator && navigator.app && navigator.app.exitApp) navigator.app.exitApp(); } catch (e) {}
+          try { if (window.cordova && window.cordova.exec) window.cordova.exec(null, null, 'App', 'exitApp', []); } catch (e) {}
+          try { if (window.Android && typeof window.Android.exitApp === 'function') window.Android.exitApp(); } catch (e) {}
+          try { if (window.Android && typeof window.Android.closeApp === 'function') window.Android.closeApp(); } catch (e) {}
+          try { if (window.Android && typeof window.Android.finish === 'function') window.Android.finish(); } catch (e) {}
+          try { if (window.Android && typeof window.Android.exit === 'function') window.Android.exit(); } catch (e) {}
+          try { if (window.AndroidInterface && typeof window.AndroidInterface.exitApp === 'function') window.AndroidInterface.exitApp(); } catch (e) {}
+          try { if (window.AndroidInterface && typeof window.AndroidInterface.closeApp === 'function') window.AndroidInterface.closeApp(); } catch (e) {}
+          try { if (window.AndroidInterface && typeof window.AndroidInterface.finish === 'function') window.AndroidInterface.finish(); } catch (e) {}
+          try { if (window.AndroidInterface && typeof window.AndroidInterface.close === 'function') window.AndroidInterface.close(); } catch (e) {}
+          try { if (window.AppInventor && typeof window.AppInventor.setWebViewString === 'function') window.AppInventor.setWebViewString('EXIT_APP'); } catch (e) {}
+          try { if (window.Kodular && typeof window.Kodular.exitApp === 'function') window.Kodular.exitApp(); } catch (e) {}
+          try { if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'EXIT_APP' })); } catch (e) {}
+          try { if (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') window.flutter_inappwebview.callHandler('exitApp'); } catch (e) {}
+          try { if (window.median && window.median.app && typeof window.median.app.exit === 'function') window.median.app.exit(); } catch (e) {}
+          try { if (window.gonative && window.gonative.app && typeof window.gonative.app.exit === 'function') window.gonative.app.exit(); } catch (e) {}
+          try { if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.exitApp) window.webkit.messageHandlers.exitApp.postMessage({}); } catch (e) {}
+          try { window.open('', '_self'); } catch (e) {}
+          try { window.close(); } catch (e) {}
+          try { self.close(); } catch (e) {}
+          setTimeout(function () {
+            try { window.close(); } catch (e) {}
+            try { self.close(); } catch (e) {}
+            try {
+              if (window.history && window.history.length > 1) {
+                window.history.go(-window.history.length);
+              }
+            } catch (e) {}
+            try { window.dispatchEvent(new CustomEvent('longjump:exit')); } catch (e) {}
+            if (!document.hidden) {
+              gameState = GAME_STATES.EXITED;
+            }
+          }, 180);
+        }
+
+        function handleHardwareBack() {
+          if (gameState === GAME_STATES.BRAND_INTRO) return;
+          if (gameState === GAME_STATES.SHOP || gameState === GAME_STATES.SETTINGS || gameState === GAME_STATES.ABOUT || gameState === GAME_STATES.EXIT) {
+            gameState = GAME_STATES.MENU;
+          } else if (gameState === GAME_STATES.CONTROLS) {
+            gameState = GAME_STATES.SETTINGS;
+          } else if (gameState === GAME_STATES.RUNNING || gameState === GAME_STATES.FLYING) {
+            stateBeforePause = gameState;
+            gameState = GAME_STATES.PAUSED;
+          } else if (gameState === GAME_STATES.PAUSED || gameState === GAME_STATES.SUMMARY) {
+            resetRun();
+            gameState = GAME_STATES.MENU;
+          } else if (gameState === GAME_STATES.MENU) {
+            gameState = GAME_STATES.EXIT;
+          } else if (gameState === GAME_STATES.EXITED) {
+            attemptNativeAppExit();
+          }
+        }
+        document.addEventListener('backbutton', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          handleHardwareBack();
+        }, false);
+        try {
+          if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.addListener) {
+            window.Capacitor.Plugins.App.addListener('backButton', handleHardwareBack);
+          }
+        } catch (e) {}
+
+        function drawExitedOverlay() {
+          ctx.save();
+          ctx.fillStyle = 'rgba(253, 252, 247, 0.96)';
+          ctx.fillRect(0, 0, viewW, viewH);
+          ctx.restore();
+
+          const cardW = Math.min(400, viewW - 40);
+          const cardH = Math.min(210, viewH - 60);
+          const cardX = (viewW - cardW) / 2;
+          const cardY = (viewH - cardH) / 2;
+          drawSketchyRect(cardX, cardY, cardW, cardH, INK.penBlack, INK.cardBg, 2.8, 1.6, 3551);
+
+          ctx.save();
+          ctx.textAlign = 'center';
+          setFont(22, 'bold');
+          ctx.fillStyle = INK.penBlue;
+          ctx.fillText(L('eClosedTitle'), viewW / 2, cardY + cardH * 0.3, cardW - 32);
+          setFont(13.5, 'normal');
+          ctx.fillStyle = '#374151';
+          ctx.fillText(L('eClosedHint'), viewW / 2, cardY + cardH * 0.5, cardW - 36);
+          ctx.restore();
+
+          drawCanvasButton(
+            'btn_exited_back_menu',
+            viewW / 2 - 95,
+            cardY + cardH - 56,
+            190,
+            40,
+            L('pMenu'),
+            INK.penBlue,
+            'rgba(26, 79, 214, 0.12)',
+            function () {
+              SFX.click();
+              resetRun();
+              gameState = GAME_STATES.MENU;
+            },
+            { fontSize: 14 }
+          );
+        }
+
         function drawExitModal() {
           const cardW = Math.min(430, viewW - 36);
           const cardH = Math.min(220, viewH - 64);
@@ -6004,14 +6154,8 @@
             INK.penRed,
             'rgba(217, 38, 50, 0.12)',
             function () {
-             SFX.click();
-          if (window.Android && window.Android.exitApp) {
-            window.Android.exitApp();
-            return;
-          }
-          window.location.href = "webintoapp://exit";
-          resetRun();
-          gameState = GAME_STATES.MENU;
+              SFX.click();
+              attemptNativeAppExit();
             },
             { fontSize: 14 }
           );
@@ -6588,15 +6732,247 @@
         }
 
         // =========================================================================
-        // 12. MAIN GAME LOOP
+        // 12. PROCEDURAL VELTIX BRAND INTRO & MAIN GAME LOOP
         // =========================================================================
+        function buildSeamlessMistTile(seedOffset, lightBias) {
+          const sz = 512;
+          const off = document.createElement('canvas');
+          off.width = sz;
+          off.height = sz;
+          const octx = off.getContext('2d');
+          octx.clearRect(0, 0, sz, sz);
+
+          function seeded(n) {
+            const x = Math.sin(n * 12.9898 + seedOffset * 78.233) * 43758.5453;
+            return x - Math.floor(x);
+          }
+
+          const puffs = 34;
+          for (let i = 0; i < puffs; i++) {
+            const px = seeded(i * 3 + 1) * sz;
+            const py = seeded(i * 3 + 2) * sz;
+            const pr = 95 + seeded(i * 3 + 3) * 145;
+            const isLight = seeded(i * 7 + 5) > lightBias;
+            const alpha = isLight ? (0.045 + seeded(i * 5 + 9) * 0.055) : (0.04 + seeded(i * 5 + 11) * 0.05);
+            const col = isLight ? '216, 218, 222' : '92, 95, 100';
+
+            for (let ox = -sz; ox <= sz; ox += sz) {
+              for (let oy = -sz; oy <= sz; oy += sz) {
+                const cx = px + ox;
+                const cy = py + oy;
+                if (cx + pr < 0 || cx - pr > sz || cy + pr < 0 || cy - pr > sz) continue;
+                const g = octx.createRadialGradient(cx, cy, 0, cx, cy, pr);
+                g.addColorStop(0, 'rgba(' + col + ',' + alpha.toFixed(3) + ')');
+                g.addColorStop(0.55, 'rgba(' + col + ',' + (alpha * 0.42).toFixed(3) + ')');
+                g.addColorStop(1, 'rgba(' + col + ',0)');
+                octx.fillStyle = g;
+                octx.beginPath();
+                octx.arc(cx, cy, pr, 0, Math.PI * 2);
+                octx.fill();
+              }
+            }
+          }
+          return off;
+        }
+
+        brandIntro.mistA = buildSeamlessMistTile(1.37, 0.46);
+        brandIntro.mistB = buildSeamlessMistTile(4.91, 0.54);
+
+        function drawTiledMistLayer(tile, tileSize, offsetX, offsetY, alpha) {
+          if (!tile || alpha <= 0) return;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const startX = ((offsetX % tileSize) + tileSize) % tileSize - tileSize;
+          const startY = ((offsetY % tileSize) + tileSize) % tileSize - tileSize;
+          for (let y = startY; y < viewH; y += tileSize) {
+            for (let x = startX; x < viewW; x += tileSize) {
+              ctx.drawImage(tile, x, y, tileSize + 0.5, tileSize + 0.5);
+            }
+          }
+          ctx.restore();
+        }
+
+        function traceVeltixGlyphPath(c, ch) {
+          c.beginPath();
+          if (ch === 'V') {
+            c.moveTo(-1, 0);
+            c.lineTo(32, 0);
+            c.lineTo(48, 54);
+            c.lineTo(64, 0);
+            c.lineTo(97, 0);
+            c.quadraticCurveTo(85, 50, 68, 100);
+            c.lineTo(28, 100);
+            c.quadraticCurveTo(11, 50, -1, 0);
+            c.closePath();
+          } else if (ch === 'E') {
+            c.moveTo(-1, 0);
+            c.lineTo(71, 0);
+            c.quadraticCurveTo(70.5, 13, 69, 23);
+            c.quadraticCurveTo(56, 21, 26, 21.5);
+            c.lineTo(26, 40.5);
+            c.lineTo(57, 40.5);
+            c.lineTo(57, 59);
+            c.lineTo(26, 59);
+            c.lineTo(26, 76);
+            c.quadraticCurveTo(57, 76, 72, 69);
+            c.quadraticCurveTo(72, 85, 72, 100);
+            c.lineTo(-1, 100);
+            c.quadraticCurveTo(2.5, 50, -1, 0);
+            c.closePath();
+          } else if (ch === 'L') {
+            c.moveTo(-1, 0);
+            c.lineTo(27, 0);
+            c.quadraticCurveTo(24.5, 38, 26, 76);
+            c.quadraticCurveTo(55, 76, 68, 69);
+            c.quadraticCurveTo(68, 85, 68, 100);
+            c.lineTo(-1, 100);
+            c.quadraticCurveTo(2.5, 50, -1, 0);
+            c.closePath();
+          } else if (ch === 'T') {
+            c.moveTo(-2, 0);
+            c.lineTo(72, 0);
+            c.quadraticCurveTo(71, 13, 69.5, 24);
+            c.quadraticCurveTo(58, 22, 49, 22.5);
+            c.quadraticCurveTo(48, 61, 51.5, 100);
+            c.lineTo(18.5, 100);
+            c.quadraticCurveTo(22, 61, 21, 22.5);
+            c.quadraticCurveTo(12, 22, 0.5, 24);
+            c.quadraticCurveTo(-1, 13, -2, 0);
+            c.closePath();
+          } else if (ch === 'I') {
+            c.moveTo(-1, 0);
+            c.lineTo(41, 0);
+            c.quadraticCurveTo(36.2, 50, 41, 100);
+            c.lineTo(-1, 100);
+            c.quadraticCurveTo(3.8, 50, -1, 0);
+            c.closePath();
+          } else if (ch === 'X') {
+            c.moveTo(0, 0);
+            c.lineTo(34, 0);
+            c.lineTo(48, 30);
+            c.lineTo(62, 0);
+            c.lineTo(96, 0);
+            c.quadraticCurveTo(75, 36, 67, 49);
+            c.quadraticCurveTo(76, 64, 96, 100);
+            c.lineTo(62, 100);
+            c.lineTo(48, 69);
+            c.lineTo(34, 100);
+            c.lineTo(0, 100);
+            c.quadraticCurveTo(20, 64, 29, 49);
+            c.quadraticCurveTo(21, 36, 0, 0);
+            c.closePath();
+          }
+        }
+
+        function drawBrandMistBackdrop(t, globalAlpha) {
+          if (globalAlpha <= 0) return;
+          ctx.save();
+          ctx.globalAlpha = globalAlpha;
+
+          // Smooth high-bit-depth studio grey gradient base filling 100% of viewport
+          const bgGrad = ctx.createRadialGradient(
+            viewW * 0.5,
+            viewH * 0.48,
+            Math.min(viewW, viewH) * 0.08,
+            viewW * 0.5,
+            viewH * 0.5,
+            Math.hypot(viewW, viewH) * 0.62
+          );
+          bgGrad.addColorStop(0, '#969696');
+          bgGrad.addColorStop(0.55, '#8c8c8c');
+          bgGrad.addColorStop(1, '#7f7f7f');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, viewW, viewH);
+
+          // Two silky counter-drifting organic mist layers sized to viewport
+          const tileSz = Math.max(420, Math.min(760, Math.max(viewW, viewH) * 0.72));
+          drawTiledMistLayer(brandIntro.mistA, tileSz, t * 28, -t * 11, 0.92 * globalAlpha);
+          drawTiledMistLayer(brandIntro.mistB, tileSz * 1.18, -t * 19 + tileSz * 0.35, t * 14, 0.78 * globalAlpha);
+
+          ctx.restore();
+        }
+
+        function drawBrandIntroScene() {
+          const t = brandIntro.t;
+          drawBrandMistBackdrop(t, 1);
+
+          // Responsive crisp sizing filling landscape & portrait comfortably
+          const glyphs = [
+            { ch: 'V', w: 96, gap: 7 },
+            { ch: 'E', w: 72, gap: 8 },
+            { ch: 'L', w: 68, gap: 5 },
+            { ch: 'T', w: 70, gap: 7 },
+            { ch: 'I', w: 40, gap: 7 },
+            { ch: 'X', w: 96, gap: 0 }
+          ];
+          const totalUnitsW = 476;
+          const targetLogoW = viewW > viewH
+            ? Math.min(viewW * 0.46, viewH * 0.72 * 2.4)
+            : Math.min(viewW * 0.78, viewH * 0.28 * 4.76);
+          const unitScale = targetLogoW / totalUnitsW;
+
+          // Global smooth arrival (0 -> 0.68s) + continuous cinematic micro-drift
+          const enterP = Math.min(1, t / 0.68);
+          const enterEase = 1 - Math.pow(1 - enterP, 3);
+          const globalZoom = (0.935 + 0.065 * enterEase) + Math.min(0.03, t * 0.0095);
+
+          ctx.save();
+          ctx.translate(viewW * 0.5, viewH * 0.5);
+          ctx.scale(unitScale * globalZoom, unitScale * globalZoom);
+          ctx.translate(-totalUnitsW * 0.5, -50);
+
+          let cursorX = 0;
+          for (let i = 0; i < glyphs.length; i++) {
+            const g = glyphs[i];
+
+            // Signature staggered left-to-right misty dissolve matching original (2.12s -> 3.00s)
+            const outStart = 2.12 + i * 0.092;
+            const outDur = 0.42;
+            const outP = t > outStart ? Math.min(1, (t - outStart) / outDur) : 0;
+            const outEase = outP * outP * (3 - 2 * outP);
+
+            const letterAlpha = enterEase * (1 - outEase);
+            if (letterAlpha > 0.004) {
+              ctx.save();
+              const cx = cursorX + g.w * 0.5;
+              const cy = 50;
+              ctx.translate(cx, cy);
+              const dissolveScale = 1 + outEase * 0.045;
+              ctx.scale(dissolveScale, dissolveScale);
+              ctx.translate(-cx, -cy);
+              ctx.translate(cursorX, -outEase * 3.5);
+
+              traceVeltixGlyphPath(ctx, g.ch);
+
+              // Soft atmospheric misty glow only while arriving/dissolving; zero blur at peak crispness
+              const hazeAmt = (1 - enterEase) * 10 + outEase * 12;
+              if (hazeAmt > 0.4) {
+                ctx.shadowColor = 'rgba(255, 255, 255, ' + (letterAlpha * 0.65).toFixed(3) + ')';
+                ctx.shadowBlur = hazeAmt;
+              } else {
+                ctx.shadowBlur = 0;
+              }
+
+              ctx.globalAlpha = letterAlpha;
+              ctx.fillStyle = '#ffffff';
+              ctx.fill();
+              ctx.restore();
+            }
+
+            cursorX += g.w + g.gap;
+          }
+          ctx.restore();
+
+          // Subtle foreground wisp veil for depth without softening crisp vector letters
+          const fgTileSz = Math.max(480, Math.max(viewW, viewH) * 0.85);
+          drawTiledMistLayer(brandIntro.mistB, fgTileSz, t * 44, t * 8, 0.14);
+        }
+
         let lastTime = performance.now();
         let boilTimer = 0;
 
-        initIntroSequence();
-
         function loop(now) {
-          const dt = Math.min(0.05, (now - lastTime) / 1000);
+          const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
           lastTime = now;
 
           boilTimer += dt;
@@ -6609,6 +6985,12 @@
 
           updateGame(dt);
           canvasButtons = [];
+
+          if (gameState === GAME_STATES.BRAND_INTRO) {
+            drawBrandIntroScene();
+            requestAnimationFrame(loop);
+            return;
+          }
 
           ctx.save();
           if (save.shakeEnabled && camera.shake > 0) {
@@ -6647,6 +7029,13 @@
             drawAboutModal();
           } else if (gameState === GAME_STATES.EXIT) {
             drawExitModal();
+          } else if (gameState === GAME_STATES.EXITED) {
+            drawExitedOverlay();
+          }
+
+          // Smooth mist dissolve handoff revealing LOADING scene without jump or blank pause
+          if (brandIntro.crossfadeAlpha > 0) {
+            drawBrandMistBackdrop(brandIntro.t + (1 - brandIntro.crossfadeAlpha) * brandIntro.fadeOutDur, brandIntro.crossfadeAlpha);
           }
 
           requestAnimationFrame(loop);
