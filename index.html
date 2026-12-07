@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="uz">
   <head>
     <meta charset="UTF-8" />
@@ -6004,20 +6004,14 @@
             INK.penRed,
             'rgba(217, 38, 50, 0.12)',
             function () {
-              SFX.click();
-              try {
-                if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && window.Capacitor.Plugins.App.exitApp) {
-                  window.Capacitor.Plugins.App.exitApp();
-                  return;
-                }
-                if (navigator && navigator.app && navigator.app.exitApp) {
-                  navigator.app.exitApp();
-                  return;
-                }
-                window.close();
-              } catch (e) {}
-              resetRun();
-              gameState = GAME_STATES.MENU;
+             SFX.click();
+          if (window.Android && window.Android.exitApp) {
+            window.Android.exitApp();
+            return;
+          }
+          window.location.href = "webintoapp://exit";
+          resetRun();
+          gameState = GAME_STATES.MENU;
             },
             { fontSize: 14 }
           );
